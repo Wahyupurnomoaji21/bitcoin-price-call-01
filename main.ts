@@ -1,12 +1,4 @@
-// Bitcoin Price Call: One Number, One Case
-// make.fun bounty u-azazex-bitcoin-price-call-one-number-one-case-95e06b78
-//
-// Writes the single forecast entry (one definite BTC/USD price for
-// 21:00 WIB on 5 Dec 2026, plus concrete reasoning) to entry.txt
-// inside $MAKEFUN_OUTPUT_DIR. All paths are built from import.meta.url
-// so the program works from any working directory.
-
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -16,12 +8,16 @@ const ENTRY =
   "short-covering lifts price ~2% off the floor, but $3.58B of exchange inflows " +
   "and quantum fears cap the bounce far below the $59,400 close.";
 
+// The competition caps the entry at 280 characters. An empty entry is
+// equally invalid, so the guard rejects anything outside 1..MAX_CHARS
+// and aborts with a non-zero exit instead of writing a bad file.
+const MIN_CHARS = 1;
 const MAX_CHARS = 280;
 
 function main(): void {
-  if (ENTRY.length > MAX_CHARS) {
+  if (ENTRY.length < MIN_CHARS || ENTRY.length > MAX_CHARS) {
     throw new Error(
-      `entry is ${ENTRY.length} chars, over the ${MAX_CHARS} limit`,
+      `entry is ${ENTRY.length} chars, outside the ${MIN_CHARS}-${MAX_CHARS} limit`,
     );
   }
 
@@ -36,7 +32,13 @@ function main(): void {
 
   mkdirSync(outputDir, { recursive: true });
   const target = join(outputDir, "entry.txt");
-  writeFileSync(target, ENTRY + "\n", "utf8");
+
+  // Write atomically: land the bytes in a temp file inside the output
+  // directory first, then rename into place, so entry.txt is never
+  // observed half-written by the grader.
+  const temp = join(outputDir, `.entry.txt.tmp-${process.pid}`);
+  writeFileSync(temp, ENTRY + "\n", "utf8");
+  renameSync(temp, target);
   console.log(`wrote ${target} (${ENTRY.length} chars)`);
 }
 
